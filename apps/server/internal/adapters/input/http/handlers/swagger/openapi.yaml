@@ -1,0 +1,560 @@
+openapi: 3.0.3
+info:
+  title: Go Socket Project - Notification API
+  description: |
+    A WebSocket-based notification server built with Go following hexagonal architecture.
+
+    ## Features
+    - Real-time push notifications via WebSocket
+    - RESTful API for notification management
+    - In-memory storage
+    - Structured logging
+
+    ## WebSocket Connection
+    Connect to `ws://localhost:8080/ws?user_id=<your_user_id>` to receive real-time notifications.
+
+    ### WebSocket Message Format
+    ```json
+    {
+      "type": "notification",
+      "payload": {
+        "id": "uuid",
+        "title": "New Message",
+        "body": "Notification body",
+        "type": "info",
+        "user_id": "user123",
+        "read": false,
+        "created_at": "2025-01-01T00:00:00Z"
+      }
+    }
+    ```
+
+    ### Subscribing to a User
+    Send this message after connecting:
+    ```json
+    {
+      "type": "subscribe",
+      "payload": {
+        "user_id": "user123"
+      }
+    }
+    ```
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8080
+    description: Local development server
+  - url: https://api.example.com
+    description: Production server
+
+tags:
+  - name: Health
+    description: Health check endpoints
+  - name: Notifications
+    description: Notification management endpoints
+  - name: WebSocket
+    description: WebSocket connection endpoints
+
+paths:
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check
+      description: Returns the health status of the server
+      operationId: getHealth
+      responses:
+        '200':
+          description: Server is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              example:
+                status: healthy
+                timestamp: "2025-01-01T00:00:00Z"
+                uptime: "1h30m45s"
+
+  /ws:
+    get:
+      tags:
+        - WebSocket
+      summary: WebSocket connection
+      description: |
+        Establishes a WebSocket connection for real-time notifications.
+
+        **Connection URL:** `ws://localhost:8080/ws?user_id=<user_id>`
+
+        After connecting, you can subscribe to notifications for a specific user by sending:
+        ```json
+        {
+          "type": "subscribe",
+          "payload": { "user_id": "user123" }
+        }
+        ```
+      operationId: connectWebSocket
+      parameters:
+        - name: user_id
+          in: query
+          description: User ID to receive notifications for
+          required: false
+          schema:
+            type: string
+            example: user123
+      responses:
+        '101':
+          description: Switching Protocols - WebSocket connection established
+        '400':
+          description: Bad Request - Invalid upgrade request
+
+  /api/v1/notifications:
+    get:
+      tags:
+        - Notifications
+      summary: List notifications
+      description: Retrieves all notifications, optionally filtered by user ID
+      operationId: listNotifications
+      parameters:
+        - name: user_id
+          in: query
+          description: Filter notifications by user ID
+          required: false
+          schema:
+            type: string
+            example: user123
+      responses:
+        '200':
+          description: List of notifications
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationsListResponse'
+              example:
+                data:
+                  - id: "550e8400-e29b-41d4-a716-446655440000"
+                    title: "New Message"
+                    body: "You have a new message"
+                    type: "info"
+                    user_id: "user123"
+                    read: false
+                    created_at: "2025-01-01T00:00:00Z"
+                    updated_at: "2025-01-01T00:00:00Z"
+                count: 1
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    post:
+      tags:
+        - Notifications
+      summary: Create notification
+      description: |
+        Creates a new notification and broadcasts it to connected WebSocket clients.
+
+        The notification will be automatically sent to all WebSocket clients
+        subscribed to the specified user_id.
+      operationId: createNotification
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateNotificationRequest'
+            examples:
+              info:
+                summary: Info notification
+                value:
+                  title: "New Message"
+                  body: "You have received a new message from the system"
+                  type: "info"
+                  user_id: "user123"
+              warning:
+                summary: Warning notification
+                value:
+                  title: "Session Expiring"
+                  body: "Your session will expire in 5 minutes"
+                  type: "warning"
+                  user_id: "user123"
+              error:
+                summary: Error notification
+                value:
+                  title: "Payment Failed"
+                  body: "Your payment could not be processed"
+                  type: "error"
+                  user_id: "user123"
+              success:
+                summary: Success notification
+                value:
+                  title: "Order Completed"
+                  body: "Your order has been successfully placed"
+                  type: "success"
+                  user_id: "user123"
+      responses:
+        '201':
+          description: Notification created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+              example:
+                error:
+                  code: "VALIDATION_ERROR"
+                  message: "Request validation failed"
+                  details:
+                    - field: "title"
+                      message: "this field is required"
+                    - field: "type"
+                      message: "must be one of: info warning error success"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/notifications/{id}:
+    get:
+      tags:
+        - Notifications
+      summary: Get notification by ID
+      description: Retrieves a specific notification by its ID
+      operationId: getNotificationById
+      parameters:
+        - name: id
+          in: path
+          description: Notification ID (UUID)
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Notification found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+        '404':
+          description: Notification not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: "NOT_FOUND"
+                  message: "notification not found"
+
+    delete:
+      tags:
+        - Notifications
+      summary: Delete notification
+      description: Deletes a notification by its ID
+      operationId: deleteNotification
+      parameters:
+        - name: id
+          in: path
+          description: Notification ID (UUID)
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '204':
+          description: Notification deleted successfully
+        '404':
+          description: Notification not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/v1/notifications/{id}/read:
+    patch:
+      tags:
+        - Notifications
+      summary: Mark notification as read
+      description: Marks a notification as read
+      operationId: markNotificationAsRead
+      parameters:
+        - name: id
+          in: path
+          description: Notification ID (UUID)
+          required: true
+          schema:
+            type: string
+            format: uuid
+            example: "550e8400-e29b-41d4-a716-446655440000"
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationResponse'
+              example:
+                data:
+                  id: "550e8400-e29b-41d4-a716-446655440000"
+                  title: "New Message"
+                  body: "You have a new message"
+                  type: "info"
+                  user_id: "user123"
+                  read: true
+                  created_at: "2025-01-01T00:00:00Z"
+                  updated_at: "2025-01-01T00:01:00Z"
+        '404':
+          description: Notification not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+        - timestamp
+        - uptime
+      properties:
+        status:
+          type: string
+          description: Health status
+          enum:
+            - healthy
+            - unhealthy
+          example: healthy
+        timestamp:
+          type: string
+          format: date-time
+          description: Current server timestamp
+          example: "2025-01-01T00:00:00Z"
+        uptime:
+          type: string
+          description: Server uptime duration
+          example: "1h30m45s"
+
+    Notification:
+      type: object
+      required:
+        - id
+        - title
+        - body
+        - type
+        - user_id
+        - read
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique notification identifier
+          example: "550e8400-e29b-41d4-a716-446655440000"
+        title:
+          type: string
+          description: Notification title
+          minLength: 1
+          maxLength: 200
+          example: "New Message"
+        body:
+          type: string
+          description: Notification body/content
+          minLength: 1
+          maxLength: 1000
+          example: "You have received a new message from the system"
+        type:
+          type: string
+          description: Notification type
+          enum:
+            - info
+            - warning
+            - error
+            - success
+          example: "info"
+        user_id:
+          type: string
+          description: User ID the notification belongs to
+          example: "user123"
+        read:
+          type: boolean
+          description: Whether the notification has been read
+          example: false
+        created_at:
+          type: string
+          format: date-time
+          description: Notification creation timestamp
+          example: "2025-01-01T00:00:00Z"
+        updated_at:
+          type: string
+          format: date-time
+          description: Notification last update timestamp
+          example: "2025-01-01T00:00:00Z"
+
+    CreateNotificationRequest:
+      type: object
+      required:
+        - title
+        - body
+        - type
+        - user_id
+      properties:
+        title:
+          type: string
+          description: Notification title
+          minLength: 1
+          maxLength: 200
+          example: "New Message"
+        body:
+          type: string
+          description: Notification body/content
+          minLength: 1
+          maxLength: 1000
+          example: "You have received a new message from the system"
+        type:
+          type: string
+          description: Notification type
+          enum:
+            - info
+            - warning
+            - error
+            - success
+          example: "info"
+        user_id:
+          type: string
+          description: User ID to send the notification to
+          example: "user123"
+
+    NotificationResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          $ref: '#/components/schemas/Notification'
+
+    NotificationsListResponse:
+      type: object
+      required:
+        - data
+        - count
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+        count:
+          type: integer
+          description: Total number of notifications
+          example: 10
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Error code
+              example: "NOT_FOUND"
+            message:
+              type: string
+              description: Error message
+              example: "notification not found"
+
+    ValidationErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+            - details
+          properties:
+            code:
+              type: string
+              description: Error code
+              example: "VALIDATION_ERROR"
+            message:
+              type: string
+              description: Error message
+              example: "Request validation failed"
+            details:
+              type: array
+              description: Validation error details
+              items:
+                type: object
+                required:
+                  - field
+                  - message
+                properties:
+                  field:
+                    type: string
+                    description: Field that failed validation
+                    example: "title"
+                  message:
+                    type: string
+                    description: Validation error message
+                    example: "this field is required"
+
+    WebSocketMessage:
+      type: object
+      required:
+        - type
+      properties:
+        type:
+          type: string
+          description: Message type
+          enum:
+            - notification
+            - ping
+            - pong
+            - error
+            - subscribe
+            - unsubscribe
+          example: "notification"
+        payload:
+          type: object
+          description: Message payload (varies by type)
+
+    WebSocketNotificationPayload:
+      allOf:
+        - $ref: '#/components/schemas/Notification'
+      description: Notification payload sent via WebSocket
+
+    WebSocketSubscribePayload:
+      type: object
+      required:
+        - user_id
+      properties:
+        user_id:
+          type: string
+          description: User ID to subscribe to
+          example: "user123"

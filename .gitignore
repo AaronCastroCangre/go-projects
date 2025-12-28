@@ -1,0 +1,50 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+**/notification-server
+**/*_unix
+
+# Test coverage
+**/coverage.out
+**/coverage.html
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment files
+**/.env
+!**/.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Vendor
+**/vendor/
+
+# Temporary files
+**/tmp/
+*.log
+
+# Air (hot reload)
+**/.air.toml
+
+# Node modules (if frontend added later)
+**/node_modules/
+**/dist/
+**/build/
+
+# Docker
+.docker/
+
+# Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*

@@ -1,0 +1,37 @@
+# Binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+go-socket-server
+go-socket-server_unix
+
+# Test coverage
+coverage.out
+coverage.html
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment files (keep .env.example)
+.env
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Vendor
+vendor/
+
+# Temporary files
+tmp/
+*.log
+
+# Air (hot reload)
+.air.toml
